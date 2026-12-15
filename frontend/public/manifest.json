@@ -1,0 +1,8 @@
+{
+  "title": "Validador BIM",
+  "url": "https://TU-DOMINIO-EXTENSION.com/index.html",
+  "icon": "https://TU-DOMINIO-EXTENSION.com/icon.svg",
+  "description": "Validador BIM por disciplinas, cruce inteligente con planos PDF mediante IA, comparador 3D de versiones y línea de tiempo de hitos.",
+  "configCommand": "validador-bim-main",
+  "enabled": true
+}
