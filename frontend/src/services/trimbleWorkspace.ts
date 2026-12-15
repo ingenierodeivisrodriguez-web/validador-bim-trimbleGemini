@@ -8,6 +8,14 @@ export interface TrimbleContextInfo {
 interface TrimbleApiInstance {
   project: { getCurrentProject: () => Promise<{ id: string }> };
   user: { getUser: () => Promise<{ email?: string }> };
+  ui: {
+    setMenu: (menu: {
+      title: string;
+      icon?: string;
+      command: string;
+      subMenus?: Array<{ title: string; icon?: string; command: string }>;
+    }) => Promise<unknown>;
+  };
   viewer: {
     setSelection: (sel: { objectRuntimeIds: number[] }, mode: string) => Promise<void>;
     setCamera: (opts: { selected: boolean }) => Promise<void>;
@@ -39,6 +47,15 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
 
   try {
     workspaceApi = await sdk.connect(window.parent, () => {}, 10_000);
+
+    // Registra el botón en el menú lateral izquierdo de Trimble Connect
+    await workspaceApi.ui.setMenu({
+      title: "Validador BIM",
+      icon: "https://validador-bim-trimble-gemini-nine.vercel.app/icon.svg",
+      command: "validador_bim_main",
+      subMenus: [],
+    });
+
     const project = await workspaceApi.project.getCurrentProject();
     const user = await workspaceApi.user.getUser();
     return {
