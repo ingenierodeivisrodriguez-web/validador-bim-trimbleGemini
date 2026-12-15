@@ -1,8 +1,8 @@
 {
   "title": "Validador BIM",
-  "url": "https://TU-DOMINIO-EXTENSION.com/index.html",
-  "icon": "https://TU-DOMINIO-EXTENSION.com/icon.svg",
-  "description": "Validador BIM por disciplinas, cruce inteligente con planos PDF mediante IA, comparador 3D de versiones y línea de tiempo de hitos.",
+  "url": "https://validador-bim-frontend.vercel.app/index.html",
+  "icon": "https://validador-bim-frontend.vercel.app/icon.svg",
+  "description": "Validador BIM por disciplinas con permisos por rol desde cuenta técnica maestra, cruce inteligente Modelo 3D vs. PDF con IA, comparador de versiones, línea de tiempo de hitos y reportes ejecutivos.",
   "configCommand": "validador-bim-main",
   "enabled": true
 }
