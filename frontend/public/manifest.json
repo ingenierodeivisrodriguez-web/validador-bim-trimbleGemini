@@ -1,7 +1,7 @@
 {
   "title": "Validador BIM",
-  "url": "https://validador-bim-frontend.vercel.app/index.html",
-  "icon": "https://validador-bim-frontend.vercel.app/icon.svg",
+  "url": "https://validador-bim-trimble-gemini-nine.vercel.app/index.html",
+  "icon": "https://validador-bim-trimble-gemini-nine.vercel.app/icon.svg",
   "description": "Validador BIM por disciplinas con permisos por rol desde cuenta técnica maestra, cruce inteligente Modelo 3D vs. PDF con IA, comparador de versiones, línea de tiempo de hitos y reportes ejecutivos.",
   "configCommand": "validador-bim-main",
   "enabled": true
