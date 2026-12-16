@@ -108,8 +108,9 @@ export default function App() {
   const [newUserRole, setNewUserRole] = useState<UserRole>("DISENADOR_EST");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
-const viewerIframeRef = useRef<HTMLIFrameElement | null>(null);
-const [trimbleToken, setTrimbleToken] = useState<string | null>(null);
+  const viewerIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [trimbleToken, setTrimbleToken] = useState<string | null>(null);
+
   async function loadDashboard(projectId: string, userEmail: string, activeRole: UserRole) {
     setErrorMsg(null);
     try {
@@ -251,22 +252,32 @@ const [trimbleToken, setTrimbleToken] = useState<string | null>(null);
     }
   }
 
-useEffect(() => {
-  onAccessTokenReceived((token) => setTrimbleToken(token));
-  connectToTrimbleWorkspace().then((info) => {
-    setCtx(info);
-    if (info.accessToken) setTrimbleToken(info.accessToken);
-    loadDashboard(info.projectId, info.userEmail, role);
-  });
-}, []);
+  useEffect(() => {
+    onAccessTokenReceived((token) => setTrimbleToken(token));
+    connectToTrimbleWorkspace().then((info) => {
+      setCtx(info);
+      if (info.accessToken) setTrimbleToken(info.accessToken);
+      loadDashboard(info.projectId, info.userEmail, role);
+    });
+  }, []);
 
-useEffect(() => {
-  if (viewerIframeRef.current && trimbleToken && ctx?.projectId) {
-    initEmbedded3DViewer(viewerIframeRef.current, trimbleToken, ctx.projectId).catch((err) =>
-      setErrorMsg(`Error iniciando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`)
-    );
-  }
-}, [trimbleToken, ctx?.projectId]);
+  useEffect(() => {
+    if (viewerIframeRef.current && trimbleToken && ctx?.projectId) {
+      initEmbedded3DViewer(viewerIframeRef.current, trimbleToken, ctx.projectId).catch((err) =>
+        setErrorMsg(`Error iniciando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`)
+      );
+    }
+  }, [trimbleToken, ctx?.projectId]);
+
+  useEffect(() => {
+    if (ctx) loadDashboard(ctx.projectId, ctx.userEmail, role);
+  }, [role]);
+
+  const filteredChanges = changes.filter((c) => {
+    if (changeFilter === "TODOS") return true;
+    if (changeFilter === "MODIFICADOS") return c.changeType === "MODIFICADO" || c.changeType === "PARAMETRO";
+    return c.changeType === changeFilter;
+  });
 
   return (
     <div className="app-shell">
@@ -356,8 +367,9 @@ useEffect(() => {
                   <span style={{ fontSize: 11, color: "#64748b" }}>Proyecto: {ctx?.projectId}</span>
                 </div>
                 <iframe
+                  ref={viewerIframeRef}
                   title="Minivisor 3D Trimble Connect"
-                  src={`https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(ctx?.projectId || "")}`}
+                  src="https://web.connect.trimble.com/?isEmbedded=true"
                   style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
                   allow="fullscreen"
                 />
