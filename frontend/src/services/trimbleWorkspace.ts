@@ -6,6 +6,12 @@ export interface TrimbleContextInfo {
   warningMessage?: string;
 }
 
+export interface TrimbleModelItem {
+  id: string;
+  name: string;
+  state?: string;
+}
+
 interface TrimbleApiInstance {
   project: { getCurrentProject: () => Promise<{ id: string }> };
   user: { getUser: () => Promise<{ email?: string }> };
@@ -16,6 +22,7 @@ interface TrimbleApiInstance {
       command: string;
       subMenus?: Array<{ title: string; icon?: string; command: string }>;
     }) => Promise<unknown>;
+    setUI?: (element: { name: string; state: string }) => Promise<unknown>;
   };
   extension: {
     requestPermission: (perm: "accesstoken") => Promise<string>;
@@ -25,6 +32,8 @@ interface TrimbleApiInstance {
     init3DViewer: (config: { projectId: string }) => Promise<unknown>;
   };
   viewer: {
+    getModels: (state?: string) => Promise<TrimbleModelItem[]>;
+    toggleModel: (modelId: string | string[], loaded?: boolean) => Promise<unknown>;
     setSelection: (sel: { objectRuntimeIds: number[] }, mode: string) => Promise<void>;
     setCamera: (opts: { selected: boolean }) => Promise<void>;
   };
@@ -63,7 +72,12 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
     parentApi = await sdk.connect(
       window.parent,
       (event, args) => {
-        if (event === "extension.accessToken" && args?.data && args.data !== "denied" && args.data !== "pending") {
+        if (
+          event === "extension.accessToken" &&
+          args?.data &&
+          args.data !== "denied" &&
+          args.data !== "pending"
+        ) {
           onTokenCallback?.(args.data);
         }
       },
@@ -106,7 +120,7 @@ export async function initEmbedded3DViewer(
   iframeEl: HTMLIFrameElement,
   accessToken: string,
   projectId: string
-): Promise<void> {
+): Promise<TrimbleModelItem[]> {
   const sdk = (window as unknown as {
     TrimbleConnectWorkspace?: {
       connect: (
@@ -117,11 +131,37 @@ export async function initEmbedded3DViewer(
     };
   }).TrimbleConnectWorkspace;
 
-  if (!sdk || !accessToken || !projectId) return;
+  if (!sdk || !accessToken || !projectId) return [];
 
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
   await viewerEmbedApi.embed.setTokens({ accessToken });
   await viewerEmbedApi.embed.init3DViewer({ projectId });
+
+  // Oculta paneles y barras del visor para dejar la vista 3D 100% limpia
+  if (viewerEmbedApi.ui.setUI) {
+    for (const elementName of ["SidePanel", "MainToolbar", "MenuToolbar"]) {
+      try {
+        await viewerEmbedApi.ui.setUI({ name: elementName, state: "collapsed" });
+      } catch {
+        // Algunos elementos pueden no admitir collapsed según la versión del visor
+      }
+    }
+  }
+
+  try {
+    const models = await viewerEmbedApi.viewer.getModels();
+    return models || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function toggleProjectModelsInViewer(
+  modelId: string,
+  loaded: boolean
+): Promise<void> {
+  if (!viewerEmbedApi) return;
+  await viewerEmbedApi.viewer.toggleModel(modelId, loaded);
 }
 
 export async function focusElementIn3DViewer(
