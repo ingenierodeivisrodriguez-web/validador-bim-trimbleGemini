@@ -2,6 +2,7 @@ export interface TrimbleContextInfo {
   connectedToTrimble: boolean;
   projectId: string;
   userEmail: string;
+  accessToken?: string;
   warningMessage?: string;
 }
 
@@ -16,20 +17,33 @@ interface TrimbleApiInstance {
       subMenus?: Array<{ title: string; icon?: string; command: string }>;
     }) => Promise<unknown>;
   };
+  extension: {
+    requestPermission: (perm: "accesstoken") => Promise<string>;
+  };
+  embed: {
+    setTokens: (tokens: { accessToken: string }) => Promise<unknown>;
+    init3DViewer: (config: { projectId: string }) => Promise<unknown>;
+  };
   viewer: {
     setSelection: (sel: { objectRuntimeIds: number[] }, mode: string) => Promise<void>;
     setCamera: (opts: { selected: boolean }) => Promise<void>;
   };
 }
 
-let workspaceApi: TrimbleApiInstance | null = null;
+let parentApi: TrimbleApiInstance | null = null;
+let viewerEmbedApi: TrimbleApiInstance | null = null;
+let onTokenCallback: ((token: string) => void) | null = null;
+
+export function onAccessTokenReceived(cb: (token: string) => void) {
+  onTokenCallback = cb;
+}
 
 export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
   const sdk = (window as unknown as {
     TrimbleConnectWorkspace?: {
       connect: (
-        win: Window,
-        cb: (event: string, args: unknown) => void,
+        win: Window | HTMLIFrameElement,
+        cb: (event: string, args: { data?: string }) => void,
         timeout: number
       ) => Promise<TrimbleApiInstance>;
     };
@@ -46,22 +60,36 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
   }
 
   try {
-    workspaceApi = await sdk.connect(window.parent, () => {}, 10_000);
+    parentApi = await sdk.connect(
+      window.parent,
+      (event, args) => {
+        if (event === "extension.accessToken" && args?.data && args.data !== "denied" && args.data !== "pending") {
+          onTokenCallback?.(args.data);
+        }
+      },
+      15_000
+    );
 
-    // Registra el botón en el menú lateral izquierdo de Trimble Connect
-    await workspaceApi.ui.setMenu({
+    await parentApi.ui.setMenu({
       title: "Validador BIM",
       icon: "https://validador-bim-trimble-gemini-nine.vercel.app/icon.svg",
       command: "validador_bim_main",
       subMenus: [],
     });
 
-    const project = await workspaceApi.project.getCurrentProject();
-    const user = await workspaceApi.user.getUser();
+    const project = await parentApi.project.getCurrentProject();
+    const user = await parentApi.user.getUser();
+    const permResult = await parentApi.extension.requestPermission("accesstoken");
+    const accessToken =
+      permResult && permResult !== "pending" && permResult !== "denied"
+        ? permResult
+        : undefined;
+
     return {
       connectedToTrimble: true,
       projectId: project.id,
       userEmail: user.email || "usuario@trimble.com",
+      accessToken,
     };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -74,16 +102,39 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
   }
 }
 
+export async function initEmbedded3DViewer(
+  iframeEl: HTMLIFrameElement,
+  accessToken: string,
+  projectId: string
+): Promise<void> {
+  const sdk = (window as unknown as {
+    TrimbleConnectWorkspace?: {
+      connect: (
+        win: Window | HTMLIFrameElement,
+        cb: (event: string, args: unknown) => void,
+        timeout: number
+      ) => Promise<TrimbleApiInstance>;
+    };
+  }).TrimbleConnectWorkspace;
+
+  if (!sdk || !accessToken || !projectId) return;
+
+  viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
+  await viewerEmbedApi.embed.setTokens({ accessToken });
+  await viewerEmbedApi.embed.init3DViewer({ projectId });
+}
+
 export async function focusElementIn3DViewer(
   elementId: string
 ): Promise<{ ok: boolean; message: string }> {
-  if (!workspaceApi) {
+  const targetViewer = viewerEmbedApi || parentApi;
+  if (!targetViewer) {
     return { ok: true, message: `Enfoque simulado en minivisor sobre el elemento ${elementId}.` };
   }
   try {
     const numericId = Number(elementId.replace("#", ""));
-    await workspaceApi.viewer.setSelection({ objectRuntimeIds: [numericId] }, "set");
-    await workspaceApi.viewer.setCamera({ selected: true });
+    await targetViewer.viewer.setSelection({ objectRuntimeIds: [numericId] }, "set");
+    await targetViewer.viewer.setCamera({ selected: true });
     return { ok: true, message: `Cámara enfocada en ${elementId}.` };
   } catch (err) {
     return {
