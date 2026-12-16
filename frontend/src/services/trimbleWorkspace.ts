@@ -257,12 +257,12 @@ export async function hideViewerChromeAndConnect(
 
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
   if (accessToken) {
-    try {
-      await viewerEmbedApi.embed.setTokens({ accessToken });
-    } catch {
-      // La sesión activa del navegador ya autoriza el proyecto
-    }
+    await viewerEmbedApi.embed.setTokens({ accessToken });
   }
+  await viewerEmbedApi.embed.init3DViewer({
+    projectId,
+    modelId: selectedModelIds && selectedModelIds.length > 0 ? selectedModelIds : undefined,
+  });
 
   if (viewerEmbedApi.ui?.setUI) {
     for (const elementName of ["SidePanel", "MainToolbar", "MenuToolbar"]) {
