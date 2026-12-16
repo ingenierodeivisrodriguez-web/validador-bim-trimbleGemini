@@ -3,13 +3,14 @@ export interface TrimbleContextInfo {
   projectId: string;
   userEmail: string;
   accessToken?: string;
+  permissionStatus?: string;
   warningMessage?: string;
 }
 
 export interface TrimbleModelItem {
   id: string;
   name: string;
-  state?: string;
+  versionId?: string;
 }
 
 interface TrimbleApiInstance {
@@ -29,7 +30,7 @@ interface TrimbleApiInstance {
   };
   embed: {
     setTokens: (tokens: { accessToken: string }) => Promise<unknown>;
-    init3DViewer: (config: { projectId: string }) => Promise<unknown>;
+    init3DViewer: (config: { projectId: string; modelId?: string[] }) => Promise<unknown>;
   };
   viewer: {
     getModels: (state?: string) => Promise<TrimbleModelItem[]>;
@@ -95,13 +96,15 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
     const user = await parentApi.user.getUser();
 
     let accessToken: string | undefined;
+    let permissionStatus = "pending";
     try {
       const permResult = await parentApi.extension.requestPermission("accesstoken");
+      permissionStatus = permResult;
       if (permResult && permResult !== "pending" && permResult !== "denied") {
         accessToken = permResult;
       }
     } catch {
-      // Continuar usando la sesión activa de Trimble Connect en el iframe
+      permissionStatus = "error";
     }
 
     return {
@@ -109,6 +112,7 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
       projectId: project.id,
       userEmail: user.email || "usuario@trimble.com",
       accessToken,
+      permissionStatus,
     };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -121,11 +125,38 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
   }
 }
 
-export async function initEmbedded3DViewer(
+/**
+ * Consulta la lista real de archivos/modelos 3D del proyecto en Trimble Connect API.
+ */
+export async function fetchProjectModelsFromTrimble(
+  projectId: string,
+  accessToken: string
+): Promise<TrimbleModelItem[]> {
+  if (!projectId || !accessToken) return [];
+  const res = await fetch(
+    `https://app.connect.trimble.com/tc/api/2.0/search?projectId=${encodeURIComponent(
+      projectId
+    )}&type=FILE`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Error consultando modelos en Trimble (${res.status})`);
+  }
+  const items = (await res.json()) as Array<{ id: string; name: string; versionId?: string }>;
+  const modelExts = [".ifc", ".trb", ".rvt", ".skp", ".dwg", ".nwd", ".tekla"];
+  return items.filter((f) =>
+    modelExts.some((ext) => f.name?.toLowerCase().endsWith(ext))
+  );
+}
+
+export async function hideViewerChromeAndConnect(
   iframeEl: HTMLIFrameElement,
   projectId: string,
-  accessToken?: string | null
-): Promise<TrimbleModelItem[]> {
+  accessToken?: string | null,
+  selectedModelIds?: string[]
+): Promise<void> {
   const sdk = (window as unknown as {
     TrimbleConnectWorkspace?: {
       connect: (
@@ -136,29 +167,30 @@ export async function initEmbedded3DViewer(
     };
   }).TrimbleConnectWorkspace;
 
-  if (!sdk || !projectId) return [];
+  if (!sdk || !projectId) return;
 
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
   if (accessToken) {
     await viewerEmbedApi.embed.setTokens({ accessToken });
-    await viewerEmbedApi.embed.init3DViewer({ projectId });
+    await viewerEmbedApi.embed.init3DViewer({
+      projectId,
+      modelId: selectedModelIds && selectedModelIds.length > 0 ? selectedModelIds : undefined,
+    });
   }
 
+  // Oculta completamente barras y columna lateral de íconos ("hidden")
   if (viewerEmbedApi.ui?.setUI) {
     for (const elementName of ["SidePanel", "MainToolbar", "MenuToolbar"]) {
       try {
-        await viewerEmbedApi.ui.setUI({ name: elementName, state: "collapsed" });
+        await viewerEmbedApi.ui.setUI({ name: elementName, state: "hidden" });
       } catch {
-        // Ignorar si algún elemento no aplica
+        try {
+          await viewerEmbedApi.ui.setUI({ name: elementName, state: "collapsed" });
+        } catch {
+          // Ignorar si no aplica
+        }
       }
     }
-  }
-
-  try {
-    const models = await viewerEmbedApi.viewer.getModels();
-    return models || [];
-  } catch {
-    return [];
   }
 }
 
