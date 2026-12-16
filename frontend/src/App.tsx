@@ -266,18 +266,22 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => {
-    if (viewerIframeRef.current && trimbleToken && ctx?.projectId) {
-      initEmbedded3DViewer(viewerIframeRef.current, trimbleToken, ctx.projectId)
-        .then((models) => {
-          setProjectModels(models);
-          setSelectedModelIds(models.filter((m) => m.state === "loaded").map((m) => m.id));
-        })
-        .catch((err) =>
-          setErrorMsg(`Error iniciando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`)
-        );
+  async function handleViewerIframeLoad() {
+    if (!viewerIframeRef.current || !ctx?.connectedToTrimble || !ctx?.projectId) return;
+    try {
+      const models = await initEmbedded3DViewer(
+        viewerIframeRef.current,
+        ctx.projectId,
+        trimbleToken
+      );
+      setProjectModels(models);
+      setSelectedModelIds(models.filter((m) => m.state === "loaded").map((m) => m.id));
+    } catch (err) {
+      setErrorMsg(
+        `Error conectando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
-  }, [trimbleToken, ctx?.projectId]);
+  }
 
   async function handleToggleModel(modelId: string) {
     const isSelected = selectedModelIds.includes(modelId);
@@ -391,8 +395,15 @@ export default function App() {
                 </div>
                 <iframe
                   ref={viewerIframeRef}
+                  onLoad={handleViewerIframeLoad}
                   title="Minivisor 3D Trimble Connect"
-                  src="https://web.connect.trimble.com/?isEmbedded=true"
+                  src={
+                    ctx?.connectedToTrimble && ctx?.projectId
+                      ? `https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(
+                          ctx.projectId
+                        )}`
+                      : "about:blank"
+                  }
                   style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
                   allow="fullscreen"
                 />
