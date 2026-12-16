@@ -302,8 +302,12 @@ export default function App() {
     setSelectedModelIds(nextIds);
     try {
       await toggleProjectModelsInViewer(modelId, nextLoaded);
-    } catch {
-      // Si el modelo aún no estaba en la escena, se recargará vía el iframe con modelId
+    } catch (err) {
+      setErrorMsg(
+        `No se pudo activar/ocultar el modelo en el visor: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
     }
   }
 
@@ -412,11 +416,7 @@ export default function App() {
                     ctx?.connectedToTrimble && ctx?.projectId
                       ? `https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(
                           ctx.projectId
-                        )}${
-                          selectedModelIds.length > 0
-                            ? `&modelId=${encodeURIComponent(selectedModelIds.join(","))}`
-                            : ""
-                        }`
+                        )}`
                       : "about:blank"
                   }
                   style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
