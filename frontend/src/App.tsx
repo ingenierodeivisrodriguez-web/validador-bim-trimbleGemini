@@ -4,7 +4,9 @@ import {
   focusElementIn3DViewer,
   initEmbedded3DViewer,
   onAccessTokenReceived,
+  toggleProjectModelsInViewer,
   TrimbleContextInfo,
+  TrimbleModelItem,
 } from "./services/trimbleWorkspace";
 
 type UserRole =
@@ -110,6 +112,9 @@ export default function App() {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const viewerIframeRef = useRef<HTMLIFrameElement | null>(null);
   const [trimbleToken, setTrimbleToken] = useState<string | null>(null);
+  const [projectModels, setProjectModels] = useState<TrimbleModelItem[]>([]);
+  const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
   async function loadDashboard(projectId: string, userEmail: string, activeRole: UserRole) {
     setErrorMsg(null);
@@ -263,11 +268,29 @@ export default function App() {
 
   useEffect(() => {
     if (viewerIframeRef.current && trimbleToken && ctx?.projectId) {
-      initEmbedded3DViewer(viewerIframeRef.current, trimbleToken, ctx.projectId).catch((err) =>
-        setErrorMsg(`Error iniciando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`)
-      );
+      initEmbedded3DViewer(viewerIframeRef.current, trimbleToken, ctx.projectId)
+        .then((models) => {
+          setProjectModels(models);
+          setSelectedModelIds(models.filter((m) => m.state === "loaded").map((m) => m.id));
+        })
+        .catch((err) =>
+          setErrorMsg(`Error iniciando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`)
+        );
     }
   }, [trimbleToken, ctx?.projectId]);
+
+  async function handleToggleModel(modelId: string) {
+    const isSelected = selectedModelIds.includes(modelId);
+    const nextLoaded = !isSelected;
+    try {
+      await toggleProjectModelsInViewer(modelId, nextLoaded);
+      setSelectedModelIds((prev) =>
+        nextLoaded ? [...prev, modelId] : prev.filter((id) => id !== modelId)
+      );
+    } catch (err) {
+      setErrorMsg(`No se pudo cargar/ocultar el modelo: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   useEffect(() => {
     if (ctx) loadDashboard(ctx.projectId, ctx.userEmail, role);
@@ -374,6 +397,32 @@ export default function App() {
                   allow="fullscreen"
                 />
               </div>
+              <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <button className="btn btn-sm" onClick={() => setModelPickerOpen((o) => !o)}>
+                  📦 Seleccionar Modelos ({selectedModelIds.length}/{projectModels.length}) ▾
+                </button>
+                <span style={{ fontSize: 11, color: "#64748b" }}>
+                  Vista 3D limpia · Selección múltiple fuera del visor
+                </span>
+              </div>
+              {modelPickerOpen && (
+                <div style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 10, background: "#f8fafc", maxHeight: 170, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+                  {projectModels.length === 0 ? (
+                    <span style={{ fontSize: 12, color: "#64748b" }}>Cargando lista de modelos del proyecto...</span>
+                  ) : (
+                    projectModels.map((m) => (
+                      <label key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, cursor: "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={selectedModelIds.includes(m.id)}
+                          onChange={() => handleToggleModel(m.id)}
+                        />
+                        <span>{m.name}</span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              )}
             </section>
 
             <div className="right-column">
