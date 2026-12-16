@@ -115,6 +115,7 @@ export default function App() {
   const [trimbleToken, setTrimbleToken] = useState<string | null>(null);
   const [projectModels, setProjectModels] = useState<TrimbleModelItem[]>([]);
   const [selectedModelIds, setSelectedModelIds] = useState<string[]>([]);
+  const [appliedModelIds, setAppliedModelIds] = useState<string[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
   async function loadDashboard(projectId: string, userEmail: string, activeRole: UserRole) {
@@ -293,22 +294,19 @@ export default function App() {
     }
   }
 
-  async function handleToggleModel(modelId: string) {
+  function handleToggleModel(modelId: string) {
     const isSelected = selectedModelIds.includes(modelId);
-    const nextLoaded = !isSelected;
-    const nextIds = nextLoaded
-      ? [...selectedModelIds, modelId]
-      : selectedModelIds.filter((id) => id !== modelId);
-    setSelectedModelIds(nextIds);
-    try {
-      await toggleProjectModelsInViewer(modelId, nextLoaded);
-    } catch (err) {
-      setErrorMsg(
-        `No se pudo activar/ocultar el modelo en el visor: ${
-          err instanceof Error ? err.message : String(err)
-        }`
-      );
-    }
+    setSelectedModelIds(
+      isSelected
+        ? selectedModelIds.filter((id) => id !== modelId)
+        : [...selectedModelIds, modelId]
+    );
+  }
+
+  function handleApplyModels() {
+    setErrorMsg(null);
+    setAppliedModelIds([...selectedModelIds]);
+    setModelPickerOpen(false);
   }
 
   useEffect(() => {
@@ -416,19 +414,32 @@ export default function App() {
                     ctx?.connectedToTrimble && ctx?.projectId
                       ? `https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(
                           ctx.projectId
-                        )}`
+                        )}${
+                          appliedModelIds.length > 0
+                            ? `&modelId=${encodeURIComponent(appliedModelIds.join(","))}`
+                            : ""
+                        }`
                       : "about:blank"
                   }
                   style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
                   allow="fullscreen"
                 />
               </div>
-              <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <button className="btn btn-sm" onClick={() => setModelPickerOpen((o) => !o)}>
-                  📦 Seleccionar Modelos ({selectedModelIds.length}/{projectModels.length}) ▾
-                </button>
+              <div style={{ position: "relative", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <button className="btn btn-sm" onClick={() => setModelPickerOpen((o) => !o)}>
+                    📦 Seleccionar Modelos ({selectedModelIds.length}/{projectModels.length}) ▾
+                  </button>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={handleApplyModels}
+                    disabled={selectedModelIds.length === 0}
+                  >
+                    Cargar en Visor ({selectedModelIds.length})
+                  </button>
+                </div>
                 <span style={{ fontSize: 11, color: "#64748b" }}>
-                  Vista 3D limpia · Selección múltiple fuera del visor
+                  Marca varios modelos y pulsa Cargar en Visor
                 </span>
               </div>
               {modelPickerOpen && (
