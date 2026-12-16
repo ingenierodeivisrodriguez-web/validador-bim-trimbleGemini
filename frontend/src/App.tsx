@@ -269,13 +269,13 @@ export default function App() {
 
   useEffect(() => {
     if (trimbleToken && ctx?.projectId) {
-      fetchProjectModelsFromTrimble(ctx.projectId, trimbleToken)
+      fetchProjectModelsFromTrimble(ctx.projectId, trimbleToken, ctx.projectLocation)
         .then((models) => setProjectModels(models))
         .catch((err) =>
           setErrorMsg(`No se pudieron listar los modelos: ${err instanceof Error ? err.message : String(err)}`)
         );
     }
-  }, [trimbleToken, ctx?.projectId]);
+  }, [trimbleToken, ctx?.projectId, ctx?.projectLocation]);
 
   async function handleViewerIframeLoad() {
     if (!viewerIframeRef.current || !ctx?.connectedToTrimble || !ctx?.projectId) return;
@@ -296,13 +296,14 @@ export default function App() {
   async function handleToggleModel(modelId: string) {
     const isSelected = selectedModelIds.includes(modelId);
     const nextLoaded = !isSelected;
+    const nextIds = nextLoaded
+      ? [...selectedModelIds, modelId]
+      : selectedModelIds.filter((id) => id !== modelId);
+    setSelectedModelIds(nextIds);
     try {
       await toggleProjectModelsInViewer(modelId, nextLoaded);
-      setSelectedModelIds((prev) =>
-        nextLoaded ? [...prev, modelId] : prev.filter((id) => id !== modelId)
-      );
-    } catch (err) {
-      setErrorMsg(`No se pudo cargar/ocultar el modelo: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      // Si el modelo aún no estaba en la escena, se recargará vía el iframe con modelId
     }
   }
 
@@ -411,7 +412,11 @@ export default function App() {
                     ctx?.connectedToTrimble && ctx?.projectId
                       ? `https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(
                           ctx.projectId
-                        )}`
+                        )}${
+                          selectedModelIds.length > 0
+                            ? `&modelId=${encodeURIComponent(selectedModelIds.join(","))}`
+                            : ""
+                        }`
                       : "about:blank"
                   }
                   style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
