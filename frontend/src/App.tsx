@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   connectToTrimbleWorkspace,
   focusElementIn3DViewer,
+  initEmbedded3DViewer,
+  onAccessTokenReceived,
   TrimbleContextInfo,
 } from "./services/trimbleWorkspace";
 
@@ -106,7 +108,8 @@ export default function App() {
   const [newUserRole, setNewUserRole] = useState<UserRole>("DISENADOR_EST");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
-
+const viewerIframeRef = useRef<HTMLIFrameElement | null>(null);
+const [trimbleToken, setTrimbleToken] = useState<string | null>(null);
   async function loadDashboard(projectId: string, userEmail: string, activeRole: UserRole) {
     setErrorMsg(null);
     try {
@@ -248,22 +251,22 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    connectToTrimbleWorkspace().then((info) => {
-      setCtx(info);
-      loadDashboard(info.projectId, info.userEmail, role);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (ctx) loadDashboard(ctx.projectId, ctx.userEmail, role);
-  }, [role]);
-
-  const filteredChanges = changes.filter((c) => {
-    if (changeFilter === "TODOS") return true;
-    if (changeFilter === "MODIFICADOS") return c.changeType === "MODIFICADO" || c.changeType === "PARAMETRO";
-    return c.changeType === changeFilter;
+useEffect(() => {
+  onAccessTokenReceived((token) => setTrimbleToken(token));
+  connectToTrimbleWorkspace().then((info) => {
+    setCtx(info);
+    if (info.accessToken) setTrimbleToken(info.accessToken);
+    loadDashboard(info.projectId, info.userEmail, role);
   });
+}, []);
+
+useEffect(() => {
+  if (viewerIframeRef.current && trimbleToken && ctx?.projectId) {
+    initEmbedded3DViewer(viewerIframeRef.current, trimbleToken, ctx.projectId).catch((err) =>
+      setErrorMsg(`Error iniciando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`)
+    );
+  }
+}, [trimbleToken, ctx?.projectId]);
 
   return (
     <div className="app-shell">
