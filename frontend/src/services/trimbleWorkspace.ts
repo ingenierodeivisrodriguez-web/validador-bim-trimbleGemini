@@ -1,6 +1,7 @@
 export interface TrimbleContextInfo {
   connectedToTrimble: boolean;
   projectId: string;
+  projectLocation?: string;
   userEmail: string;
   accessToken?: string;
   permissionStatus?: string;
@@ -14,7 +15,7 @@ export interface TrimbleModelItem {
 }
 
 interface TrimbleApiInstance {
-  project: { getCurrentProject: () => Promise<{ id: string }> };
+  project: { getCurrentProject: () => Promise<{ id: string; location?: string }> };
   user: { getUser: () => Promise<{ email?: string }> };
   ui: {
     setMenu: (menu: {
@@ -46,6 +47,15 @@ let onTokenCallback: ((token: string) => void) | null = null;
 
 export function onAccessTokenReceived(cb: (token: string) => void) {
   onTokenCallback = cb;
+}
+
+function getApiHostFromLocation(location?: string): string {
+  const loc = (location || "").toLowerCase();
+  if (loc.includes("eu")) return "https://app21.connect.trimble.com/tc/api/2.0";
+  if (loc.includes("ap") || loc.includes("asia")) {
+    return "https://app31.connect.trimble.com/tc/api/2.0";
+  }
+  return "https://app.connect.trimble.com/tc/api/2.0";
 }
 
 export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
@@ -110,6 +120,7 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
     return {
       connectedToTrimble: true,
       projectId: project.id,
+      projectLocation: project.location,
       userEmail: user.email || "usuario@trimble.com",
       accessToken,
       permissionStatus,
@@ -125,30 +136,105 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
   }
 }
 
+const MODEL_EXTS = [
+  ".ifc",
+  ".trb",
+  ".trimbim",
+  ".m3d",
+  ".rvt",
+  ".skp",
+  ".dwg",
+  ".nwd",
+  ".nwc",
+  ".tekla",
+];
+
+function isModelFile(name?: string): boolean {
+  if (!name) return false;
+  const lower = name.toLowerCase();
+  return MODEL_EXTS.some((ext) => lower.endsWith(ext));
+}
+
+async function listFolderTreeModels(
+  baseUrl: string,
+  folderId: string,
+  accessToken: string,
+  depth = 0
+): Promise<TrimbleModelItem[]> {
+  if (depth > 4) return [];
+  const res = await fetch(`${baseUrl}/folders/${encodeURIComponent(folderId)}/items`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return [];
+
+  const items = (await res.json()) as Array<{
+    id: string;
+    name: string;
+    type: string;
+    versionId?: string;
+  }>;
+
+  const models: TrimbleModelItem[] = [];
+  const subFolders: string[] = [];
+
+  for (const item of items) {
+    if (item.type === "FOLDER") {
+      subFolders.push(item.id);
+    } else if (item.type === "FILE" && isModelFile(item.name)) {
+      models.push({ id: item.id, name: item.name, versionId: item.versionId });
+    }
+  }
+
+  if (subFolders.length > 0) {
+    const nested = await Promise.all(
+      subFolders.map((id) => listFolderTreeModels(baseUrl, id, accessToken, depth + 1))
+    );
+    for (const arr of nested) models.push(...arr);
+  }
+
+  return models;
+}
+
 /**
- * Consulta la lista real de archivos/modelos 3D del proyecto en Trimble Connect API.
+ * Consulta los modelos 3D reales del proyecto recorriendo sus carpetas y usando /search como respaldo.
  */
 export async function fetchProjectModelsFromTrimble(
   projectId: string,
-  accessToken: string
+  accessToken: string,
+  projectLocation?: string
 ): Promise<TrimbleModelItem[]> {
   if (!projectId || !accessToken) return [];
-  const res = await fetch(
-    `https://app.connect.trimble.com/tc/api/2.0/search?projectId=${encodeURIComponent(
-      projectId
-    )}&type=FILE`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
+
+  const baseUrl = getApiHostFromLocation(projectLocation);
+
+  // 1. Intentar leer el proyecto para obtener su carpeta raíz (rootId)
+  const projRes = await fetch(`${baseUrl}/projects/${encodeURIComponent(projectId)}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (projRes.ok) {
+    const projData = (await projRes.json()) as { rootId?: string };
+    if (projData.rootId) {
+      const treeModels = await listFolderTreeModels(baseUrl, projData.rootId, accessToken);
+      if (treeModels.length > 0) return treeModels;
     }
-  );
-  if (!res.ok) {
-    throw new Error(`Error consultando modelos en Trimble (${res.status})`);
   }
-  const items = (await res.json()) as Array<{ id: string; name: string; versionId?: string }>;
-  const modelExts = [".ifc", ".trb", ".rvt", ".skp", ".dwg", ".nwd", ".tekla"];
-  return items.filter((f) =>
-    modelExts.some((ext) => f.name?.toLowerCase().endsWith(ext))
+
+  // 2. Respaldo con /search incluyendo query=*
+  const searchRes = await fetch(
+    `${baseUrl}/search?projectId=${encodeURIComponent(projectId)}&query=*&type=FILE`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
   );
+  if (searchRes.ok) {
+    const items = (await searchRes.json()) as Array<{
+      id: string;
+      name: string;
+      versionId?: string;
+    }>;
+    return items.filter((f) => isModelFile(f.name));
+  }
+
+  return [];
 }
 
 export async function hideViewerChromeAndConnect(
@@ -178,7 +264,6 @@ export async function hideViewerChromeAndConnect(
     });
   }
 
-  // Oculta completamente barras y columna lateral de íconos ("hidden")
   if (viewerEmbedApi.ui?.setUI) {
     for (const elementName of ["SidePanel", "MainToolbar", "MenuToolbar"]) {
       try {
