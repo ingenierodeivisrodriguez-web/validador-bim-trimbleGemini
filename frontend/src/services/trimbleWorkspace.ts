@@ -255,13 +255,14 @@ export async function hideViewerChromeAndConnect(
 
   if (!sdk || !projectId) return;
 
+  if (viewerEmbedApi) return;
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
   if (accessToken) {
-    await viewerEmbedApi.embed.setTokens({ accessToken });
-    await viewerEmbedApi.embed.init3DViewer({
-      projectId,
-      modelId: selectedModelIds && selectedModelIds.length > 0 ? selectedModelIds : undefined,
-    });
+    try {
+      await viewerEmbedApi.embed.setTokens({ accessToken });
+    } catch {
+      // La sesión activa del navegador ya autoriza el proyecto
+    }
   }
 
   if (viewerEmbedApi.ui?.setUI) {
