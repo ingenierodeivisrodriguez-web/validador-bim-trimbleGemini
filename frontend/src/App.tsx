@@ -303,10 +303,24 @@ export default function App() {
     );
   }
 
-  function handleApplyModels() {
+  async function handleApplyModels() {
     setErrorMsg(null);
     setAppliedModelIds([...selectedModelIds]);
     setModelPickerOpen(false);
+    if (viewerIframeRef.current && ctx?.projectId) {
+      try {
+        await hideViewerChromeAndConnect(
+          viewerIframeRef.current,
+          ctx.projectId,
+          trimbleToken,
+          selectedModelIds
+        );
+      } catch (err) {
+        setErrorMsg(
+          `Error cargando modelos en el visor: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
   }
 
   useEffect(() => {
@@ -414,11 +428,7 @@ export default function App() {
                     ctx?.connectedToTrimble && ctx?.projectId
                       ? `https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(
                           ctx.projectId
-                        )}${
-                          appliedModelIds.length > 0
-                            ? `&modelId=${encodeURIComponent(appliedModelIds.join(","))}`
-                            : ""
-                        }`
+                        )}`
                       : "about:blank"
                   }
                   style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
