@@ -344,19 +344,20 @@ export default function App() {
                 <span>Minivisor 3D - {dashboard.projectName}</span>
                 <span style={{ fontSize: 12, color: "#64748b" }}>{dashboard.modelName}</span>
               </div>
-              <div className="viewer-box">
-                <button className="viewer-badge-btn" onClick={openCompareMode}>
-                  🔄 {dashboard.changesSummary.toVersion} vs {dashboard.changesSummary.fromVersion}:{" "}
-                  {dashboard.changesSummary.pendingRevalidation} cambios por revalidar (Abrir Comparador)
-                </button>
-                <div className="viewer-center-hint">
-                  Área de enlace con Trimble Connect 3D Viewer API.
-                  <br />
-                  Haz clic en cualquier elemento del checklist o en el botón superior para comparar versiones.
+              <div className="viewer-box" style={{ padding: 0, overflow: "hidden" }}>
+                <div style={{ padding: "8px 12px", background: "#fff", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <button className="viewer-badge-btn" onClick={openCompareMode}>
+                    🔄 {dashboard.changesSummary.toVersion} vs {dashboard.changesSummary.fromVersion}:{" "}
+                    {dashboard.changesSummary.pendingRevalidation} cambios por revalidar (Abrir Comparador)
+                  </button>
+                  <span style={{ fontSize: 11, color: "#64748b" }}>Proyecto: {ctx?.projectId}</span>
                 </div>
-                <div style={{ fontSize: 12, color: "#64748b", textAlign: "right" }}>
-                  Cuenta técnica maestra activa · {dashboard.userEmail}
-                </div>
+                <iframe
+                  title="Minivisor 3D Trimble Connect"
+                  src={`https://web.connect.trimble.com/?isEmbedded=true&projectId=${encodeURIComponent(ctx?.projectId || "")}`}
+                  style={{ width: "100%", height: "100%", border: "none", flex: 1 }}
+                  allow="fullscreen"
+                />
               </div>
             </section>
 
