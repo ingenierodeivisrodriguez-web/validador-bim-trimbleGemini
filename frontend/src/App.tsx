@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   connectToTrimbleWorkspace,
+  fetchProjectModelsFromTrimble,
   focusElementIn3DViewer,
-  initEmbedded3DViewer,
+  hideViewerChromeAndConnect,
   onAccessTokenReceived,
   toggleProjectModelsInViewer,
   TrimbleContextInfo,
@@ -266,16 +267,25 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    if (trimbleToken && ctx?.projectId) {
+      fetchProjectModelsFromTrimble(ctx.projectId, trimbleToken)
+        .then((models) => setProjectModels(models))
+        .catch((err) =>
+          setErrorMsg(`No se pudieron listar los modelos: ${err instanceof Error ? err.message : String(err)}`)
+        );
+    }
+  }, [trimbleToken, ctx?.projectId]);
+
   async function handleViewerIframeLoad() {
     if (!viewerIframeRef.current || !ctx?.connectedToTrimble || !ctx?.projectId) return;
     try {
-      const models = await initEmbedded3DViewer(
+      await hideViewerChromeAndConnect(
         viewerIframeRef.current,
         ctx.projectId,
-        trimbleToken
+        trimbleToken,
+        selectedModelIds
       );
-      setProjectModels(models);
-      setSelectedModelIds(models.filter((m) => m.state === "loaded").map((m) => m.id));
     } catch (err) {
       setErrorMsg(
         `Error conectando Minivisor 3D: ${err instanceof Error ? err.message : String(err)}`
@@ -419,7 +429,11 @@ export default function App() {
               {modelPickerOpen && (
                 <div style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 10, background: "#f8fafc", maxHeight: 170, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
                   {projectModels.length === 0 ? (
-                    <span style={{ fontSize: 12, color: "#64748b" }}>Cargando lista de modelos del proyecto...</span>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>
+  {trimbleToken
+    ? "No se encontraron archivos 3D (.ifc, .trb, .rvt, .skp) en este proyecto."
+    : "Acepta el permiso de acceso de Validador BIM en Trimble Connect para listar tus modelos."}
+</span>
                   ) : (
                     projectModels.map((m) => (
                       <label key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, cursor: "pointer" }}>
