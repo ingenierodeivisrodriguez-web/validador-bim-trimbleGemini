@@ -255,7 +255,6 @@ export async function hideViewerChromeAndConnect(
 
   if (!sdk || !projectId) return;
 
-  if (viewerEmbedApi) return;
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
   if (accessToken) {
     try {
