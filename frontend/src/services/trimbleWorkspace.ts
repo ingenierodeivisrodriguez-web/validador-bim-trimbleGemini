@@ -93,11 +93,16 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
 
     const project = await parentApi.project.getCurrentProject();
     const user = await parentApi.user.getUser();
-    const permResult = await parentApi.extension.requestPermission("accesstoken");
-    const accessToken =
-      permResult && permResult !== "pending" && permResult !== "denied"
-        ? permResult
-        : undefined;
+
+    let accessToken: string | undefined;
+    try {
+      const permResult = await parentApi.extension.requestPermission("accesstoken");
+      if (permResult && permResult !== "pending" && permResult !== "denied") {
+        accessToken = permResult;
+      }
+    } catch {
+      // Continuar usando la sesión activa de Trimble Connect en el iframe
+    }
 
     return {
       connectedToTrimble: true,
@@ -118,8 +123,8 @@ export async function connectToTrimbleWorkspace(): Promise<TrimbleContextInfo> {
 
 export async function initEmbedded3DViewer(
   iframeEl: HTMLIFrameElement,
-  accessToken: string,
-  projectId: string
+  projectId: string,
+  accessToken?: string | null
 ): Promise<TrimbleModelItem[]> {
   const sdk = (window as unknown as {
     TrimbleConnectWorkspace?: {
@@ -131,19 +136,20 @@ export async function initEmbedded3DViewer(
     };
   }).TrimbleConnectWorkspace;
 
-  if (!sdk || !accessToken || !projectId) return [];
+  if (!sdk || !projectId) return [];
 
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
-  await viewerEmbedApi.embed.setTokens({ accessToken });
-  await viewerEmbedApi.embed.init3DViewer({ projectId });
+  if (accessToken) {
+    await viewerEmbedApi.embed.setTokens({ accessToken });
+    await viewerEmbedApi.embed.init3DViewer({ projectId });
+  }
 
-  // Oculta paneles y barras del visor para dejar la vista 3D 100% limpia
-  if (viewerEmbedApi.ui.setUI) {
+  if (viewerEmbedApi.ui?.setUI) {
     for (const elementName of ["SidePanel", "MainToolbar", "MenuToolbar"]) {
       try {
         await viewerEmbedApi.ui.setUI({ name: elementName, state: "collapsed" });
       } catch {
-        // Algunos elementos pueden no admitir collapsed según la versión del visor
+        // Ignorar si algún elemento no aplica
       }
     }
   }
