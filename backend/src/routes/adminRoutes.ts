@@ -4,6 +4,7 @@ import { demoProjectAdminStore } from "../demo/demoProjectAdmin";
 import { accessGuard, coordinatorGuard } from "../middleware/access";
 import { AppError, asyncHandler } from "../middleware/errorHandler";
 import { licenseGuard } from "../middleware/licenseGuard";
+import { missingInitialDisciplines } from "../services/initialDisciplines";
 import { parseCode, parseDisciplineChanges, parseRole } from "../services/projectAdminRules";
 import { dbProjectAdminStore } from "../services/projectAdminService";
 import { getMasterTechnicalAccessToken } from "../services/trimbleAuth";
@@ -18,7 +19,8 @@ adminRouter.get("/admin/:projectId", licenseGuard, accessGuard, asyncHandler(asy
     store().listDisciplines(projectId), store().listRoles(projectId), store().listFolderRules(projectId),
   ]);
   const masterAccountStatus = env.demoMode ? "Conectada (Modo Demo)" : "Conectada (OAuth2)";
-  return res.json({ masterAccountStatus, disciplines, roles, folderRules });
+  const missingDisciplines = missingInitialDisciplines(disciplines).map(({ code, name }) => ({ code, name }));
+  return res.json({ masterAccountStatus, disciplines, missingDisciplines, roles, folderRules });
 }));
 
 adminRouter.get("/admin/:projectId/test-master-connection", licenseGuard, accessGuard, asyncHandler(async (_req, res) => {

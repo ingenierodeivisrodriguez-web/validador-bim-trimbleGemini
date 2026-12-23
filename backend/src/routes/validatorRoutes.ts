@@ -6,6 +6,7 @@ import {
   demoDisciplines,
   demoMilestones,
 } from "../demo/demoData";
+import { syncDemoMilestones } from "../demo/demoPlanning";
 import { getUserAccess, requireOwnerProject } from "../middleware/access";
 import { AppError, asyncHandler } from "../middleware/errorHandler";
 import { licenseGuard } from "../middleware/licenseGuard";
@@ -17,9 +18,11 @@ import {
   getMilestonesFromDb,
   updateChecklistStatusInDb,
   withGate,
+  withTransaction,
   writeAuditLog,
 } from "../services/db";
 import { buildDashboardData } from "../services/dashboardService";
+import { syncMilestones } from "../services/planningService";
 import { calculateProgress, evaluateGate } from "../services/progressService";
 import {
   canUserApproveMilestone,
@@ -97,6 +100,7 @@ validatorRouter.post("/milestones/:id/approve", asyncHandler(async (req, res) =>
     const progress = calculateProgress(demoDisciplines.filter((d) => d.isActive), demoChecklist);
     if (milestone.status !== "COMPLETADO") assertGateOpen(progress, milestone.gateMinPercent);
     milestone.status = "COMPLETADO";
+    syncDemoMilestones();
     return res.json({ approved: withGate(milestone, progress) });
   }
 
@@ -110,10 +114,13 @@ validatorRouter.post("/milestones/:id/approve", asyncHandler(async (req, res) =>
   if (milestone.status === "COMPLETADO") return res.json({ approved: milestone });
   assertGateOpen(progress, milestone.gateMinPercent);
 
-  await getDbPool().query(
-    `UPDATE public.milestones SET status = 'COMPLETADO', approved_by = $2, approved_at = NOW() WHERE id = $1`,
-    [id, req.userEmail]
-  );
+  await withTransaction(async (db) => {
+    await db.query(
+      `UPDATE public.milestones SET status = 'COMPLETADO', approved_by = $2, approved_at = NOW() WHERE id = $1`,
+      [id, req.userEmail]
+    );
+    await syncMilestones(db, projectId);
+  });
   await writeAuditLog(projectId, req.userEmail, "APROBAR_HITO", {
     milestoneId: id,
     globalPercent: progress.globalPercent,

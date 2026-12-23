@@ -108,6 +108,7 @@ export function AdminRolesPage() {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [discipline, setDiscipline] = useState<AdminDiscipline | "new" | null>(null);
+  const [loadingInitial, setLoadingInitial] = useState(false);
   const [user, setUser] = useState<ProjectUser | "new" | null>(null);
   const [deleting, setDeleting] = useState<AdminDiscipline | null>(null);
   const base = `/admin/${encodeURIComponent(ctx.projectId)}`;
@@ -132,6 +133,12 @@ export function AdminRolesPage() {
     setDeleting(null);
   };
 
+  const loadInitial = async () => {
+    const ok = await run(async () => { await api(`${base}/disciplines/initial`, "POST"); await refresh(); });
+    if (ok) notify("Disciplinas iniciales cargadas.");
+    setLoadingInitial(false);
+  };
+
   return (
     <>
       <PageHeader title="Configuración y Roles" badge={data && <Badge tone="ok">Cuenta Técnica Maestra · {data.masterAccountStatus}</Badge>}>
@@ -146,7 +153,12 @@ export function AdminRolesPage() {
       {data && (
         <div className="grid-2 grid-wide">
           <Card title={`Disciplinas y Carpetas IA (${data.disciplines.length})`}
-            extra={canEdit && <button className="btn btn-sm btn-primary" onClick={() => setDiscipline("new")}>+ Nueva disciplina</button>}>
+            extra={canEdit && <div className="row wrap">
+              {data.missingDisciplines.length > 0 && (
+                <button className="btn btn-sm" onClick={() => setLoadingInitial(true)}>Cargar lista inicial ({data.missingDisciplines.length})</button>
+              )}
+              <button className="btn btn-sm btn-primary" onClick={() => setDiscipline("new")}>+ Nueva disciplina</button>
+            </div>}>
             <input type="search" aria-label="Buscar disciplina" placeholder="Buscar disciplina…" value={search} onChange={(e) => setSearch(e.target.value)} />
             <div className="table-wrap">
               <table>
@@ -201,6 +213,12 @@ export function AdminRolesPage() {
           onDelete={() => { if (discipline !== "new") setDeleting(discipline); setDiscipline(null); }} />
       )}
       {user && data && <UserModal initial={user === "new" ? null : user} disciplines={data.disciplines} base={base} onSaved={refresh} onClose={() => setUser(null)} />}
+      {loadingInitial && data && (
+        <Confirm title="Cargar disciplinas iniciales" action="Cargar" onClose={() => setLoadingInitial(false)} onConfirm={loadInitial}>
+          Se agregan: {data.missingDisciplines.map((d) => d.name).join(", ")}. Las que ya tienes no cambian.
+          Después puedes ajustar el peso, las carpetas y cuáles son críticas.
+        </Confirm>
+      )}
       {deleting && (
         <Confirm title={`Borrar ${deleting.name}`} action="Borrar disciplina" onClose={() => setDeleting(null)} onConfirm={() => remove(deleting)}>
           Se borra la disciplina y su regla de carpetas. No se puede deshacer. Si ya tiene ítems en el checklist, no se borra: desactívala.

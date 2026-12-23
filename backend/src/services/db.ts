@@ -116,10 +116,10 @@ export async function writeAuditLog(projectId: string, userEmail: string, action
   );
 }
 
-const CHECKLIST_COLUMNS = `id, discipline, title, description, source_type, status, weight, validation_scope,
+export const CHECKLIST_COLUMNS = `id, discipline, title, description, source_type, status, weight, validation_scope,
   evidence_pdf_name, evidence_pdf_page, linked_element_id, linked_todo_id`;
 
-const toChecklistItem = (r: any): ChecklistItem => ({
+export const toChecklistItem = (r: any): ChecklistItem => ({
   id: r.id,
   discipline: r.discipline,
   title: r.title,

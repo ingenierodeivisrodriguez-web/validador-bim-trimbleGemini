@@ -23,7 +23,7 @@ const toDiscipline = (r: any): AdminDiscipline => ({
   aiEnabled: r.ai_enabled,
 });
 
-const audit = (db: PoolClient, projectId: string, actor: string, action: string, payload: unknown) =>
+export const audit = (db: PoolClient, projectId: string, actor: string, action: string, payload: unknown) =>
   db.query(
     `INSERT INTO public.audit_logs (trimble_project_id, user_email, action, payload) VALUES ($1, $2, $3, $4)`,
     [projectId, actor, action, JSON.stringify(payload)]

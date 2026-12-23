@@ -130,3 +130,20 @@ test("DEMO_MODE: el coordinador administra disciplinas y el To-Do se simula", as
   assert.deepEqual([todo.status, todo.body.simulated, todo.body.linked, todo.body.evidence.pdfAttached], [201, true, true, true]);
   assert.equal((await post("/api/checklist/chk-3/todo", {})).body.error.code, "TODO_ALREADY_LINKED");
 });
+
+test("DEMO_MODE: el coordinador agrega, edita y borra hitos e ítems", async () => {
+  const send = (method: string, path: string, body: unknown = {}) =>
+    call(`/api/admin/p1${path}`, { method, headers: as("COORDINADOR_BIM"), body: JSON.stringify(body) });
+  const before = (await call("/api/dashboard/p1")).body;
+  const milestone = await send("POST", "/milestones", { name: "Licencia", gateMinPercent: 95, dueDate: "2027-02-10" });
+  const item = await send("POST", "/checklist", { discipline: "GAS", title: "Reguladores", validationScope: "MODELO_BIM" });
+  assert.deepEqual([milestone.status, item.status], [201, 201]);
+  const added = (await call("/api/dashboard/p1")).body;
+  assert.deepEqual(added.milestones.map((m: any) => m.name), ["Anteproyecto", "Diseño Básico", "Licencia", "Diseño Ejecutivo", "Aprobación Final"]);
+  assert.equal(added.checklist.length, before.checklist.length + 1);
+  assert.equal((await send("PATCH", `/checklist/${item.body.item.id}`, { weight: 4 })).body.item.weight, 4);
+  assert.equal((await send("DELETE", `/checklist/${item.body.item.id}`)).status, 200);
+  assert.equal((await send("DELETE", `/milestones/${milestone.body.milestone.id}`)).status, 200);
+  assert.deepEqual((await call("/api/dashboard/p1")).body.milestones, before.milestones);
+  assert.deepEqual((await send("POST", "/disciplines/initial")).body.created, []);
+});

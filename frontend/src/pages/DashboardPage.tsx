@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../appContext";
+import { ChecklistItemModal, MilestoneModal } from "../components/PlanningModals";
 import { Badge, Card, Confirm, ProgressBar } from "../components/ui";
 import { Viewer3D } from "../components/Viewer3D";
 import { api } from "../services/apiClient";
@@ -16,6 +17,8 @@ export function DashboardPage({ data }: { data: DashboardData }) {
   const [showRisk, setShowRisk] = useState(false);
   const [filter, setFilter] = useState<string | null>(null);
   const [approving, setApproving] = useState<MilestoneItem | null>(null);
+  const [milestone, setMilestone] = useState<MilestoneItem | "new" | null>(null);
+  const [editing, setEditing] = useState<ChecklistItem | "new" | null>(null);
 
   const { disciplines, checklist, milestones, changesSummary } = data;
   const risk = disciplinesAtRisk(disciplines, milestones);
@@ -23,6 +26,7 @@ export function DashboardPage({ data }: { data: DashboardData }) {
   const nameOf = (code: string) => disciplines.find((d) => d.code === code)?.name ?? code;
   const items = filter ? checklist.filter((c) => c.discipline === filter) : checklist;
   const canEdit = role !== "LECTOR_GERENCIA";
+  const isCoordinator = role === "COORDINADOR_BIM";
 
   const toggleStatus = (item: ChecklistItem) =>
     run(async () => {
@@ -125,7 +129,10 @@ export function DashboardPage({ data }: { data: DashboardData }) {
             </div>
           </Card>
 
-          <Card title="Lista de Verificación de Calidad & IA (Modelo vs. PDF)" extra={<Badge>{plural(items.length, "elemento", "elementos")}</Badge>}>
+          <Card title="Lista de Verificación de Calidad & IA (Modelo vs. PDF)" extra={<>
+            <Badge>{plural(items.length, "elemento", "elementos")}</Badge>
+            {isCoordinator && disciplines.length > 0 && <button className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>+ Nuevo ítem</button>}
+          </>}>
             <div className="chips chips-scroll" role="group" aria-label="Filtrar por disciplina">
               <button className="chip" aria-pressed={filter === null} onClick={() => setFilter(null)}>Todas</button>
               {disciplines.map((d) => (
@@ -133,13 +140,18 @@ export function DashboardPage({ data }: { data: DashboardData }) {
               ))}
             </div>
             <div className="list scroll">
-              {items.length === 0 && <p className="muted">Esta disciplina no tiene ítems en la lista.</p>}
+              {items.length === 0 && (disciplines.length > 0
+                ? <p className="muted">{filter ? "Esta disciplina no tiene ítems en la lista." : "La lista está vacía."}</p>
+                : <div className="row wrap">
+                    <span className="muted">El proyecto aún no tiene disciplinas.</span>
+                    {isCoordinator && <button className="btn btn-sm" onClick={() => go({ name: "admin" })}>Ir a Configuración</button>}
+                  </div>)}
               {items.map((item) => (
                 <div key={item.id} className="list-row">
                   <div className="grow">
                     <h3><span aria-hidden>{item.status === "CUMPLE" ? "✅" : item.status === "PENDIENTE" ? "🕓" : "⚠️"}</span> {item.title}</h3>
                     <p className="muted">
-                      {nameOf(item.discipline)} · {item.description}
+                      {nameOf(item.discipline)}{item.description && ` · ${item.description}`}
                       {item.evidencePdfName && ` · ${item.evidencePdfName}${item.evidencePdfPage ? ` (pág. ${item.evidencePdfPage})` : ""}`}
                     </p>
                   </div>
@@ -156,6 +168,7 @@ export function DashboardPage({ data }: { data: DashboardData }) {
                         {item.status === "CUMPLE" ? "Reabrir" : "Aprobar"}
                       </button>
                     ) : <Badge tone={item.status === "CUMPLE" ? "ok" : "warn"}>{item.status === "CUMPLE" ? "Cumple" : "Abierto"}</Badge>}
+                    {isCoordinator && <button className="btn btn-sm" aria-label={`Editar ${item.title}`} onClick={() => setEditing(item)}>Editar</button>}
                   </div>
                 </div>
               ))}
@@ -164,20 +177,31 @@ export function DashboardPage({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      <Card title="Línea de Tiempo de Hitos">
+      <Card title="Línea de Tiempo de Hitos"
+        extra={isCoordinator && <button className="btn btn-sm btn-primary" onClick={() => setMilestone("new")}>+ Nuevo hito</button>}>
+        {milestones.length === 0 && <p className="muted">El proyecto aún no tiene hitos.</p>}
         <div className="timeline">
           {milestones.map((ms) => (
             <div key={ms.id} className={`milestone ms-${ms.status}`}>
               <h3>{ms.name}</h3>
               <p className="muted">{MILESTONE_STATUS[ms.status]} · Meta {ms.gateMinPercent}%{ms.dueDate && ` · ${formatDate(ms.dueDate)}`}</p>
               {ms.isGateLocked && <p className="lock" title={ms.lockReason}>🔒 Bloqueado. {ms.lockReason}</p>}
-              {ms.status === "EN_CURSO" && !ms.isGateLocked && role === "COORDINADOR_BIM" && (
-                <button className="btn btn-sm btn-primary" onClick={() => setApproving(ms)}>Aprobar hito</button>
+              {isCoordinator && ms.status !== "COMPLETADO" && (
+                <div className="row">
+                  {ms.status === "EN_CURSO" && !ms.isGateLocked && (
+                    <button className="btn btn-sm btn-primary" onClick={() => setApproving(ms)}>Aprobar hito</button>
+                  )}
+                  <button className="btn btn-sm" aria-label={`Editar ${ms.name}`} onClick={() => setMilestone(ms)}>Editar</button>
+                </div>
               )}
             </div>
           ))}
         </div>
       </Card>
+      {milestone && <MilestoneModal initial={milestone === "new" ? null : milestone} onClose={() => setMilestone(null)} />}
+      {editing && (
+        <ChecklistItemModal initial={editing === "new" ? null : editing} disciplines={disciplines} defaultDiscipline={filter} onClose={() => setEditing(null)} />
+      )}
       {approving && (
         <Confirm title={`Aprobar ${approving.name}`} action="Aprobar hito" onClose={() => setApproving(null)} onConfirm={() => approve(approving)}>
           El hito quedará completado con tu nombre y no se puede reabrir desde la app.

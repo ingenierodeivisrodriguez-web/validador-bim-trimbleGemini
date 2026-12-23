@@ -1,22 +1,10 @@
+import { INITIAL_DISCIPLINES } from "../services/initialDisciplines";
 import { FolderRule } from "../types/projectAdmin";
 import {
   ChecklistItem, MilestoneItem, ModelChangeItem, ModelProperty, ProjectDiscipline, ProjectUserRole, ValidationScope,
 } from "../types/validator";
 
-export const demoDisciplines: Array<ProjectDiscipline & { isActive: boolean }> = [
-  { code: "ARQUITECTURA", name: "Arquitectura", weight: 3, isCritical: true, isActive: true },
-  { code: "ESTRUCTURA", name: "Estructura", weight: 3, isCritical: true, isActive: true },
-  { code: "HIDROSANITARIA", name: "Hidrosanitaria", weight: 2, isCritical: true, isActive: true },
-  { code: "ELECTRICA", name: "Eléctrica", weight: 2, isCritical: true, isActive: true },
-  { code: "HVAC", name: "Aire acondicionado y ventilación", weight: 2, isCritical: false, isActive: true },
-  { code: "RED_INCENDIOS", name: "Red contra incendios", weight: 2, isCritical: false, isActive: true },
-  { code: "GEOTECNIA", name: "Geotecnia", weight: 1, isCritical: false, isActive: true },
-  { code: "VOZ_DATOS", name: "Voz y datos", weight: 1, isCritical: false, isActive: true },
-  { code: "GAS", name: "Gas natural", weight: 1, isCritical: false, isActive: true },
-  { code: "SEGURIDAD_HUMANA", name: "Seguridad humana", weight: 1, isCritical: false, isActive: true },
-  { code: "PAISAJISMO", name: "Paisajismo", weight: 1, isCritical: false, isActive: true },
-  { code: "URBANISMO", name: "Urbanismo y vías", weight: 1, isCritical: false, isActive: true },
-];
+export const demoDisciplines: Array<ProjectDiscipline & { isActive: boolean }> = INITIAL_DISCIPLINES.map((d) => ({ ...d, isActive: true }));
 
 const item = (
   id: string, discipline: string, validationScope: ValidationScope, status: ChecklistItem["status"],

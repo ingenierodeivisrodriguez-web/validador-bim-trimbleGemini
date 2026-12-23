@@ -1,4 +1,5 @@
 export type UserRole = "COORDINADOR_BIM" | "DISENADOR" | "LECTOR_GERENCIA";
+export type ValidationScope = "DISENO_PDF" | "MODELO_BIM";
 export type CheckStatus = "CUMPLE" | "OBSERVACION" | "PENDIENTE";
 export type ChangeType = "AGREGADO" | "MODIFICADO" | "PARAMETRO" | "ELIMINADO";
 
@@ -27,6 +28,8 @@ export interface ChecklistItem {
   description: string;
   sourceType: "MANUAL" | "IA_CRUCE" | "CLASH";
   status: CheckStatus;
+  weight: number;
+  validationScope?: ValidationScope;
   evidencePdfName?: string;
   evidencePdfPage?: number;
   linkedElementId?: string;
@@ -104,6 +107,8 @@ export interface ProjectUser {
 export interface AdminData {
   masterAccountStatus: string;
   disciplines: AdminDiscipline[];
+  /** De la lista inicial, las que el proyecto aún no tiene. */
+  missingDisciplines: Array<{ code: string; name: string }>;
   roles: ProjectUser[];
 }
 
