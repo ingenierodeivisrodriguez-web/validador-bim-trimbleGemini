@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../appContext";
-import { api } from "../services/apiClient";
+import { api, getApiToken } from "../services/apiClient";
+import { fetchTrimbleFileUrl } from "../services/trimbleWorkspace";
 import type { FileRef } from "../types";
 
 type State = { status: "loading" | "demo" | "error" | "ready"; message?: string; link?: string; view?: string };
@@ -16,7 +17,9 @@ export function PdfPanel({ file, page }: { file: FileRef | null; page?: number }
     let objectUrl: string | undefined;
     setState({ status: "loading" });
     (async () => {
-      const { url } = await api<{ url: string | null }>(`/ai-crosscheck/${encodeURIComponent(ctx.projectId)}/files/${encodeURIComponent(file.id)}/url`);
+      const url = ctx.connectedToTrimble
+        ? await fetchTrimbleFileUrl(file.id, getApiToken() ?? "", ctx.projectLocation)
+        : (await api<{ url: string | null }>(`/ai-crosscheck/${encodeURIComponent(ctx.projectId)}/files/${encodeURIComponent(file.id)}/url`)).url;
       if (!url) return active && setState({ status: "demo" });
       const content = await fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
       if (!active) return;
@@ -37,7 +40,7 @@ export function PdfPanel({ file, page }: { file: FileRef | null; page?: number }
           ? <iframe key={`${state.view}${at}`} title={`Plano ${file.name}`} src={`${state.view}${at}`} />
           : (
             <div className="viewer-offline">
-              {!file ? "Elige un plano o un hallazgo con plano para verlo aquí."
+              {!file ? "Marca un plano PDF para verlo aquí."
                 : state.status === "loading" ? "Abriendo el plano…"
                 : state.status === "demo" ? `En modo demostración no hay un archivo real para ${file.name}.`
                 : state.status === "error" ? state.message

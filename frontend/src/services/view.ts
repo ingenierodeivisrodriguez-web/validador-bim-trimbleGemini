@@ -50,3 +50,26 @@ export function licenseState(l: Pick<CompanyLicense, "status" | "expiresAt">, no
   if (l.status === "SUSPENDIDA") return "SUSPENDIDA" as const;
   return l.status === "VENCIDA" || Date.parse(l.expiresAt) <= now ? ("VENCIDA" as const) : ("ACTIVA" as const);
 }
+
+export const formatSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toLocaleString("es-CO", { maximumFractionDigits: 1 })} MB`;
+
+/** La carpeta misma o cualquiera de sus subcarpetas. */
+export const inFolder = (path: string, folder: string | null) =>
+  folder !== null && (path === folder || path.startsWith(`${folder}/`));
+
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Archivos de la carpeta (o de todo el proyecto) que coinciden con la búsqueda; lo marcado no se oculta por carpeta. */
+export function visibleFiles<T extends { id: string; name: string; folderPath: string }>(
+  files: T[], { folder, showAll, ids, text }: { folder: string | null; showAll: boolean; ids: string[]; text: string }
+): T[] {
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  return files.filter((f) => {
+    if (!showAll && !inFolder(f.folderPath, folder) && !ids.includes(f.id)) return false;
+    const target = plain(`${f.folderPath}/${f.name}`);
+    return words.every((w) => target.includes(w));
+  });
+}

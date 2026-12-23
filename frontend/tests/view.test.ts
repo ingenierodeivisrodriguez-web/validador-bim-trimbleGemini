@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ifcGuidToUuid } from "../src/services/ifcGuid.ts";
 import {
-  daysUntil, disciplinesAtRisk, formatCop, formatDate, formatPoints, licenseState, priorityDisciplines,
+  daysUntil, disciplinesAtRisk, formatCop, formatDate, formatPoints, formatSize, licenseState, priorityDisciplines, visibleFiles,
 } from "../src/services/view.ts";
 
 const d = (code: string, percent: number | null, isCritical = false) => ({
@@ -38,4 +38,16 @@ test("convierte el GUID de IFC al formato del visor", () => {
   assert.equal(ifcGuidToUuid("0000000000000000000001"), "00000000-0000-0000-0000-000000000001");
   assert.equal(ifcGuidToUuid("3$$$$$$$$$$$$$$$$$$$$$"), "ffffffff-ffff-ffff-ffff-ffffffffffff");
   assert.equal(ifcGuidToUuid("#401292"), null);
+});
+
+test("archivos: filtra por carpeta y búsqueda sin ocultar lo marcado", () => {
+  const files = [["1", "ARQ.rvt", "/M3D/ARQ"], ["2", "Núcleo.ifc", "/M3D/ARQ/Torre 1"], ["3", "ARQ2.rvt", "/M3D/ARQ2"], ["4", "EST.rvt", "/M3D/EST"]]
+    .map(([id, name, folderPath]) => ({ id, name, folderPath }));
+  const ids = (options: object) => visibleFiles(files, { folder: "/M3D/ARQ", showAll: false, ids: [], text: "", ...options }).map((f) => f.id);
+  assert.deepEqual(ids({}), ["1", "2"]);
+  assert.deepEqual(ids({ ids: ["4"] }), ["1", "2", "4"]);
+  assert.deepEqual(ids({ showAll: true }), ["1", "2", "3", "4"]);
+  assert.deepEqual(ids({ showAll: true, text: "nucleo torre" }), ["2"]);
+  assert.deepEqual(ids({ folder: null }), []);
+  assert.deepEqual([formatSize(4_404_019), formatSize(900)], ["4,2 MB", "1 KB"]);
 });

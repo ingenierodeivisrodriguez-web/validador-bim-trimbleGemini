@@ -16,6 +16,13 @@ export interface TrimbleModelItem {
   versionId?: string;
 }
 
+export interface TrimbleProjectFile extends TrimbleModelItem {
+  /** Ruta desde la raíz ("/PDF/ARQ"), o vacía si no se conoce. */
+  folderPath: string;
+  size?: number;
+  modifiedOn?: string;
+}
+
 interface TrimbleApiInstance {
   project: { getCurrentProject: () => Promise<{ id: string; location?: string }> };
   user: { getUser: () => Promise<{ email?: string }> };
@@ -157,86 +164,104 @@ function isModelFile(name?: string): boolean {
   return MODEL_EXTS.some((ext) => lower.endsWith(ext));
 }
 
-async function listFolderTreeModels(
-  baseUrl: string,
-  folderId: string,
-  accessToken: string,
-  depth = 0
-): Promise<TrimbleModelItem[]> {
-  if (depth > 4) return [];
-  const res = await fetch(`${baseUrl}/folders/${encodeURIComponent(folderId)}/items`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+const PAGE = 100;
+const PARALLEL = 6;
+/** Tope de lecturas, para que un proyecto enorme no deje la pantalla esperando. */
+const MAX_FOLDERS = 500;
+
+interface FolderItem {
+  id: string;
+  name: string;
+  type?: string;
+  versionId?: string;
+  size?: number;
+  modifiedOn?: string;
+}
+
+async function getFromTrimble<T>(url: string, accessToken: string, range?: string): Promise<T> {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}`, ...(range ? { Range: range } : {}) },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error(`Trimble Connect respondió ${res.status}.`);
+  return (await res.json()) as T;
+}
 
-  const items = (await res.json()) as Array<{
-    id: string;
-    name: string;
-    type: string;
-    versionId?: string;
-  }>;
-
-  const models: TrimbleModelItem[] = [];
-  const subFolders: string[] = [];
-
-  for (const item of items) {
-    if (item.type === "FOLDER") {
-      subFolders.push(item.id);
-    } else if (item.type === "FILE" && isModelFile(item.name)) {
-      models.push({ id: item.id, name: item.name, versionId: item.versionId });
-    }
-  }
-
-  if (subFolders.length > 0) {
-    const nested = await Promise.all(
-      subFolders.map((id) => listFolderTreeModels(baseUrl, id, accessToken, depth + 1))
+async function listFolderItems(baseUrl: string, folderId: string, accessToken: string): Promise<FolderItem[]> {
+  const items = new Map<string, FolderItem>();
+  for (let start = 0; ; start += PAGE) {
+    const page = await getFromTrimble<FolderItem[]>(
+      `${baseUrl}/folders/${encodeURIComponent(folderId)}/items`, accessToken, `items=${start}-${start + PAGE - 1}`
     );
-    for (const arr of nested) models.push(...arr);
+    const before = items.size;
+    page.forEach((i) => items.set(i.id, i));
+    // Stops too if the server ignored the range and sent everything again
+    if (page.length !== PAGE || items.size === before) return [...items.values()];
   }
-
-  return models;
 }
 
 /**
- * Consulta los modelos 3D reales del proyecto recorriendo sus carpetas y usando /search como respaldo.
+ * Modelos 3D y planos PDF reales del proyecto: recorre sus carpetas y, si no
+ * encuentra nada, usa /search como respaldo.
  */
-export async function fetchProjectModelsFromTrimble(
+export async function fetchProjectFilesFromTrimble(
   projectId: string,
   accessToken: string,
   projectLocation?: string
-): Promise<TrimbleModelItem[]> {
-  if (!projectId || !accessToken) return [];
-
+): Promise<{ models: TrimbleProjectFile[]; pdfs: TrimbleProjectFile[]; complete: boolean }> {
   const baseUrl = getApiHostFromLocation(projectLocation);
-
-  // 1. Intentar leer el proyecto para obtener su carpeta raíz (rootId)
-  const projRes = await fetch(`${baseUrl}/projects/${encodeURIComponent(projectId)}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  if (projRes.ok) {
-    const projData = (await projRes.json()) as { rootId?: string };
-    if (projData.rootId) {
-      const treeModels = await listFolderTreeModels(baseUrl, projData.rootId, accessToken);
-      if (treeModels.length > 0) return treeModels;
+  const files = new Map<string, TrimbleProjectFile>();
+  let complete = true;
+  const add = (items: FolderItem[], folderPath: string) => {
+    for (const { id, name, versionId, size, modifiedOn, type } of items) {
+      if (type !== "FOLDER") files.set(id, { id, name, versionId, folderPath, size, modifiedOn });
     }
+  };
+
+  try {
+    const { rootId } = await getFromTrimble<{ rootId?: string }>(`${baseUrl}/projects/${encodeURIComponent(projectId)}`, accessToken);
+    if (!rootId) throw new Error("Trimble Connect no entregó la carpeta raíz.");
+    const pending = [{ id: rootId, path: "" }];
+    let read = 0;
+    while (pending.length > 0 && read < MAX_FOLDERS) {
+      const batch = pending.splice(0, PARALLEL);
+      read += batch.length;
+      const lists = await Promise.all(batch.map((folder) =>
+        listFolderItems(baseUrl, folder.id, accessToken).catch((err) => {
+          if (folder.id === rootId) throw err;
+          complete = false; // One folder without permission must not hide the rest
+          return [] as FolderItem[];
+        })
+      ));
+      lists.forEach((items, i) => {
+        const { path } = batch[i];
+        add(items, path || "/");
+        for (const f of items) if (f.type === "FOLDER") pending.push({ id: f.id, path: `${path}/${f.name}` });
+      });
+    }
+    if (pending.length > 0) complete = false;
+  } catch {
+    complete = false;
   }
 
-  // 2. Respaldo con /search incluyendo query=*
-  const searchRes = await fetch(
-    `${baseUrl}/search?projectId=${encodeURIComponent(projectId)}&query=*&type=FILE`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+  const pick = (accepts: (name: string) => boolean) => [...files.values()]
+    .filter((f) => accepts(f.name))
+    .sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+  const isPdf = (name: string) => name.toLowerCase().endsWith(".pdf");
+  if (files.size === 0 && !complete) {
+    add(await getFromTrimble<FolderItem[]>(
+      `${baseUrl}/search?projectId=${encodeURIComponent(projectId)}&query=*&type=FILE`, accessToken
+    ), "");
+  }
+  return { models: pick(isModelFile), pdfs: pick(isPdf), complete };
+}
+
+/** Dirección temporal ya firmada para ver un archivo, pedida con el permiso del propio usuario. */
+export async function fetchTrimbleFileUrl(fileId: string, accessToken: string, projectLocation?: string): Promise<string> {
+  const { url } = await getFromTrimble<{ url?: string }>(
+    `${getApiHostFromLocation(projectLocation)}/files/fs/${encodeURIComponent(fileId)}/downloadurl`, accessToken
   );
-  if (searchRes.ok) {
-    const items = (await searchRes.json()) as Array<{
-      id: string;
-      name: string;
-      versionId?: string;
-    }>;
-    return items.filter((f) => isModelFile(f.name));
-  }
-
-  return [];
+  if (!url) throw new Error("Trimble Connect no entregó el archivo.");
+  return url;
 }
 
 export async function hideViewerChromeAndConnect(
@@ -255,7 +280,8 @@ export async function hideViewerChromeAndConnect(
     };
   }).TrimbleConnectWorkspace;
 
-  if (!sdk || !projectId) return;
+  // Without a real model the viewer shows "Oops! Something went wrong."
+  if (!sdk || !projectId || !selectedModelIds?.length) return;
 
   viewerEmbedApi = await sdk.connect(iframeEl, () => {}, 30_000);
   if (accessToken) {
@@ -263,7 +289,7 @@ export async function hideViewerChromeAndConnect(
   }
   await viewerEmbedApi.embed.init3DViewer({
     projectId,
-    modelId: selectedModelIds && selectedModelIds.length > 0 ? selectedModelIds : undefined,
+    modelId: selectedModelIds,
   });
 
   if (viewerEmbedApi.ui?.setUI) {
@@ -317,6 +343,33 @@ interface ViewerExtras {
   convertToObjectRuntimeIds?: (modelId: string, externalIds: string[]) => Promise<number[]>;
   setSelection: (selector: unknown, mode: string) => Promise<void>;
   setCamera: (selector: unknown) => Promise<void>;
+  getSelection?: () => Promise<Array<{ modelId: string; objectRuntimeIds?: number[] }>>;
+  getObjectProperties?: (modelId: string, runtimeIds: number[]) => Promise<ObjectProperties[]>;
+}
+
+interface ObjectProperties {
+  class?: string;
+  product?: { name?: string };
+  properties?: Array<{ name?: string; properties?: Array<{ name: string; value: unknown }> }>;
+}
+
+export interface ElementProperties {
+  name: string;
+  rows: Array<{ group: string; name: string; value: string }>;
+}
+
+/** Propiedades del primer elemento seleccionado en el minivisor, o null si no hay ninguno. */
+export async function readSelectedProperties(): Promise<ElementProperties | null> {
+  const viewer = viewerEmbedApi?.viewer as unknown as ViewerExtras | undefined;
+  const picked = (await viewer?.getSelection?.())?.find((s) => s.objectRuntimeIds?.length);
+  if (!picked) return null;
+  const [found] = (await viewer!.getObjectProperties?.(picked.modelId, picked.objectRuntimeIds!.slice(0, 1))) ?? [];
+  if (!found) return null;
+  return {
+    name: found.product?.name || found.class || "Elemento",
+    rows: (found.properties ?? []).flatMap((set) =>
+      (set.properties ?? []).map((p) => ({ group: set.name ?? "", name: p.name, value: String(p.value ?? "") }))),
+  };
 }
 
 /** Imagen de la vista actual del minivisor, o null si no hay visor conectado. */
