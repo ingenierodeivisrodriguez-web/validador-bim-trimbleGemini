@@ -11,5 +11,11 @@
       "src": "/(.*)",
       "dest": "src/index.ts"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/notifications/dispatch-cron",
+      "schedule": "0 12 * * *"
+    }
   ]
 }

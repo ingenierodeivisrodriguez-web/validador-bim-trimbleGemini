@@ -1,3 +1,5 @@
+import { ifcGuidToUuid } from "./ifcGuid";
+
 export interface TrimbleContextInfo {
   connectedToTrimble: boolean;
   projectId: string;
@@ -306,5 +308,50 @@ export async function focusElementIn3DViewer(
         err instanceof Error ? err.message : String(err)
       }`,
     };
+  }
+}
+
+interface ViewerExtras {
+  getSnapshot?: () => Promise<string>;
+  getModels: (state?: string) => Promise<Array<{ id: string; versionId?: string }>>;
+  convertToObjectRuntimeIds?: (modelId: string, externalIds: string[]) => Promise<number[]>;
+  setSelection: (selector: unknown, mode: string) => Promise<void>;
+  setCamera: (selector: unknown) => Promise<void>;
+}
+
+/** Imagen de la vista actual del minivisor, o null si no hay visor conectado. */
+export async function captureViewerSnapshot(): Promise<string | null> {
+  const viewer = viewerEmbedApi?.viewer as unknown as ViewerExtras | undefined;
+  if (!viewer?.getSnapshot) return null;
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 15_000));
+  return Promise.race([viewer.getSnapshot().catch(() => null), timeout]);
+}
+
+/**
+ * Enfoca un elemento por el identificador que guarda la app (GUID de IFC),
+ * buscándolo en los modelos cargados. Los "#123" van por focusElementIn3DViewer.
+ */
+export async function zoomToElement(elementId: string): Promise<{ ok: boolean; message: string }> {
+  const viewer = viewerEmbedApi?.viewer as unknown as ViewerExtras | undefined;
+  if (/^#?\d+$/.test(elementId) || !viewer?.convertToObjectRuntimeIds) return focusElementIn3DViewer(elementId);
+  const candidates = [...new Set([ifcGuidToUuid(elementId) ?? elementId, elementId])];
+  try {
+    const models = await viewer.getModels("loaded");
+    if (models.length === 0) return { ok: false, message: "Carga primero el modelo en el visor para enfocar el elemento." };
+    for (const model of models) {
+      for (const modelId of [model.id, model.versionId]) {
+        if (!modelId) continue;
+        const found = await viewer.convertToObjectRuntimeIds(modelId, candidates).catch(() => [] as number[]);
+        const objectRuntimeIds = (found ?? []).filter((id) => typeof id === "number");
+        if (objectRuntimeIds.length === 0) continue;
+        const selector = { modelObjectIds: [{ modelId, objectRuntimeIds }] };
+        await viewer.setSelection(selector, "set");
+        await viewer.setCamera(selector);
+        return { ok: true, message: "Cámara enfocada en el elemento." };
+      }
+    }
+    return { ok: false, message: "El elemento no está en los modelos cargados en el visor." };
+  } catch {
+    return { ok: false, message: "El visor no pudo enfocar el elemento." };
   }
 }

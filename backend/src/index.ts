@@ -1,6 +1,15 @@
 import express from "express";
 import cors from "cors";
 import { env, validateLiveEnv } from "./config/env";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { identify } from "./middleware/identity";
+import { adminRouter } from "./routes/adminRoutes";
+import { compareRouter } from "./routes/compareRoutes";
+import { crossCheckRouter } from "./routes/crossCheckRoutes";
+import { licenseRouter, superAdminRouter, wompiWebhookRouter } from "./routes/licenseRoutes";
+import { cronRouter, notificationRouter } from "./routes/notificationRoutes";
+import { reportRouter } from "./routes/reportRoutes";
+import { todoRouter } from "./routes/todoRoutes";
 import { validatorRouter } from "./routes/validatorRoutes";
 
 const app = express();
@@ -25,7 +34,20 @@ app.get("/health", (_req, res) => {
   });
 });
 
+app.use("/api", wompiWebhookRouter);
+app.use("/api", cronRouter);
+app.use("/api", identify);
+app.use("/api", licenseRouter);
+app.use("/api/super-admin", superAdminRouter);
+app.use("/api", adminRouter);
+app.use("/api", todoRouter);
+app.use("/api", crossCheckRouter);
+app.use("/api", compareRouter);
+app.use("/api", reportRouter);
+app.use("/api", notificationRouter);
 app.use("/api", validatorRouter);
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 if (!process.env.VERCEL) {
   app.listen(env.port, () => {
