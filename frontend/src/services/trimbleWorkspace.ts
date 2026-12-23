@@ -51,7 +51,7 @@ export function onAccessTokenReceived(cb: (token: string) => void) {
   onTokenCallback = cb;
 }
 
-function getApiHostFromLocation(location?: string): string {
+export function getApiHostFromLocation(location?: string): string {
   const loc = (location || "").toLowerCase();
   if (loc.includes("eu")) return "https://app21.connect.trimble.com/tc/api/2.0";
   if (loc.includes("ap") || loc.includes("asia")) {

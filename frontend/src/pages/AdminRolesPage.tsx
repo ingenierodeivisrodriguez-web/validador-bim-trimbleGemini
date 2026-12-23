@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../appContext";
+import { FolderSelect, useProjectFolders } from "../components/FolderSelect";
 import { Badge, Card, Check, Confirm, Field, Modal, PageHeader, Switch } from "../components/ui";
 import { api } from "../services/apiClient";
 import { ROLE_NAMES } from "../services/view";
@@ -14,6 +15,8 @@ function DisciplineModal({ initial, base, onSaved, onClose, onDelete }: {
 }) {
   const { run, busy } = useApp();
   const [form, setForm] = useState(initial ?? EMPTY);
+  const folders = useProjectFolders();
+  const automatic = (root: string) => (initial ? undefined : `Automática: /${root}/${form.code.trim() || "CÓDIGO"}`);
   const set = (changes: Partial<AdminDiscipline>) => setForm((f) => ({ ...f, ...changes }));
   const save = async () => {
     const { code, name, weight, isCritical, isActive, aiEnabled, modelFolderPath, docsFolderPath } = form;
@@ -43,16 +46,16 @@ function DisciplineModal({ initial, base, onSaved, onClose, onDelete }: {
           <input type="number" min={0.1} step={0.1} value={form.weight} onChange={(e) => set({ weight: Number(e.target.value) })} />
         </Field>
         <div />
-        <Field label="Carpeta de modelos 3D" hint={initial ? undefined : "Vacía: /M3D/CÓDIGO"}>
-          <input value={form.modelFolderPath ?? ""} onChange={(e) => set({ modelFolderPath: e.target.value })} />
-        </Field>
-        <Field label="Carpeta de planos PDF" hint={initial ? undefined : "Vacía: /PDF/CÓDIGO"}>
-          <input value={form.docsFolderPath ?? ""} onChange={(e) => set({ docsFolderPath: e.target.value })} />
-        </Field>
+        <FolderSelect label="Carpeta de modelos 3D" value={form.modelFolderPath ?? ""} emptyLabel={automatic("M3D")}
+          folders={folders} onChange={(modelFolderPath) => set({ modelFolderPath })} />
+        <FolderSelect label="Carpeta de planos PDF" value={form.docsFolderPath ?? ""} emptyLabel={automatic("PDF")}
+          folders={folders} onChange={(docsFolderPath) => set({ docsFolderPath })} />
       </div>
-      <Check label="Es crítica: puede bloquear un hito" checked={form.isCritical} onChange={(isCritical) => set({ isCritical })} />
-      <Check label="Activa en el proyecto" checked={form.isActive} onChange={(isActive) => set({ isActive })} />
-      <Check label="Incluir en el cruce con IA" checked={form.aiEnabled} onChange={(aiEnabled) => set({ aiEnabled })} />
+      <div className="stack" style={{ gap: 8, marginTop: 12 }}>
+        <Check label="Es crítica: puede bloquear un hito" checked={form.isCritical} onChange={(isCritical) => set({ isCritical })} />
+        <Check label="Activa en el proyecto" checked={form.isActive} onChange={(isActive) => set({ isActive })} />
+        <Check label="Incluir en el cruce con IA" checked={form.aiEnabled} onChange={(aiEnabled) => set({ aiEnabled })} />
+      </div>
     </Modal>
   );
 }

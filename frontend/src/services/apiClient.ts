@@ -12,6 +12,8 @@ export function setApiToken(token: string) {
   accessToken = token;
 }
 
+export const getApiToken = () => accessToken;
+
 /** El servidor solo lee estas cabeceras en modo demostración; con datos reales usa el token. */
 export function setDemoIdentity(email: string, role: UserRole) {
   demoIdentity = { "x-user-email": email, "x-user-role": role };
